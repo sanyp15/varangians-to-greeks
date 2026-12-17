@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Интерактивный плакат: Из варяг в греки в XXI веке</title>
+  <!-- Подключение Tailwind CSS для адаптивной вёрстки и современного дизайна -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Подключение D3.js и TopoJSON для точной географической проекции реальных границ -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <!-- Подключение шрифта Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* Базовая типографика и фоновая текстура инфографического стенда */
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f4f6f9;
+      background-image:
+        radial-gradient(#cbd5e1 0.85px, transparent 0.85px),
+        radial-gradient(#cbd5e1 0.85px, #f4f6f9 0.85px);
+      background-size: 28px 28px;
+      background-position: 0 0, 14px 14px;
+      color: #0f172a;
+    }
+
+    /* Анимация пульсации для интерактивных точек (hotspots) на карте */
+    @keyframes pulseRing {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.85;
+      }
+      70% {
+        transform: scale(1.9);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1.9);
+        opacity: 0;
+      }
+    }
+
+    .hotspot-pulse {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: pulseRing 2.4s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    /* Плавный переход слоёв SVG-карты */
+    .map-layer {
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .hotspot-group {
+      cursor: pointer;
+    }
+
+    .hotspot-core {
+      transition: transform 0.2s ease;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+
+    .hotspot-group:hover .hotspot-core,
+    .hotspot-group.is-active .hotspot-core {
+      transform: scale(1.18);
+    }
+
+    /* Стили стран в географической проекции D3 */
+    .country-shape {
+      fill: #f8fafc;
+      stroke: #94a3b8;
+      stroke-width: 0.75px;
+      stroke-linejoin: round;
+      transition: fill 0.2s ease;
+    }
+
+    .country-shape:hover {
+      fill: #f1f5f9;
+    }
+
+    .country-belarus {
+      fill: url(#belarusGrad) !important;
+      stroke: #c2410c !important;
+      stroke-width: 1.6px !important;
+    }
+
+    .graticule-line {
+      fill: none;
+      stroke: #93c5fd;
+      stroke-width: 0.55px;
+      stroke-dasharray: 2.5 2.5;
+      opacity: 0.65;
+    }
+
+    /* Анимация появления карточек и вкладок */
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-fade-up {
+      animation: fadeSlideUp 0.3s ease-out forwards;
+    }
+
+    /* Анимация штриховой линии маршрута */
+    .route-dash-ancient {
+      stroke-dasharray: 8 6;
+      animation: dashFlow 28s linear infinite;
+    }
+
+    @keyframes dashFlow {
+      to {
+        stroke-dashoffset: -280;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-blue-900 selection:text-white">
+
+  <!-- Главный контейнер плаката -->
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+
+    <!-- 1. ШАПКА ИНТЕРАКТИВНОГО ПЛАКАТА -->
+    <header class="bg-gradient-to-r from-[#0f294a] via-[#163a66] to-[#1e4a7a] text-white rounded-2xl shadow-lg p-5 sm:p-7 mb-6 border border-blue-900/30 relative overflow-hidden">
+      <!-- Декоративные геометрические линии на фоне -->
+      <div class="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 pointer-events-none">
+        <svg viewBox="0 0 200 200" class="w-full h-full" fill="none">
+          <circle cx="150" cy="40" r="90" stroke="white" stroke-width="2" />
+          <circle cx="150" cy="40" r="55" stroke="white" stroke-width="1.5" stroke-dasharray="6 6" />
+          <path d="M20 180 Q 100 80 190 20" stroke="#f97316" stroke-width="3" />
+        </svg>
+      </div>
+
+      <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h1 class="text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight leading-tight">
+            Из варяг в греки в XXI веке
+          </h1>
+          <p class="mt-2 text-blue-100 text-sm sm:text-base max-w-3xl leading-relaxed font-normal">
+            Проекция древнего водного пути и современных коридоров и союзов «Север — Юг» на реальную географическую карту Европы, включая транзитную роль территории Беларуси.
+          </p>
+        </div>
+
+        <!-- Быстрая сводка -->
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+          <div class="bg-white/10 backdrop-blur-sm border border-white/15 rounded-xl px-3.5 py-2.5 text-xs">
+            <div class="text-blue-200 font-normal">Направление связей</div>
+            <div class="font-medium text-white text-sm mt-0.5">Север — Юг Европы</div>
+          </div>
+          <div class="bg-orange-500/20 backdrop-blur-sm border border-orange-400/30 rounded-xl px-3.5 py-2.5 text-xs">
+            <div class="text-orange-200 font-normal">Центральный узел</div>
+            <div class="font-medium text-white text-sm mt-0.5">Территория Беларуси</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. ОСНОВНОЙ БЛОК: ИНТЕРАКТИВНАЯ КАРТА + ПАНЕЛЬ ДЕТАЛЕЙ -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
+
+      <!-- Левая / Центральная колонка: Интерактивная карта (7 колонок на десктопе) -->
+      <section class="lg:col-span-7 bg-white rounded-2xl shadow-md border border-slate-200/90 p-4 sm:p-5 flex flex-col justify-between">
+        <!-- Панель управления слоями карты -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+              <svg class="w-5 h-5 text-[#163a66]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+              </svg>
+              Географическая проекция маршрутов (Европа)
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">Реальные границы стран • Колёсико/перетаскивание для масштаба • Нажмите на узлы 1–5</p>
+          </div>
+
+          <!-- Кнопки переключения слоёв -->
+          <div class="inline-flex flex-wrap bg-slate-100 p-1 rounded-xl gap-1" role="group" aria-label="Слои карты">
+            <button
+              id="btn-layer-compare"
+              onclick="setMapLayer('compare')"
+              class="layer-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-[#163a66] text-white shadow-sm">
+              Сравнение слоёв
+            </button>
+            <button
+              id="btn-layer-ancient"
+              onclick="setMapLayer('ancient')"
+              class="layer-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-700 hover:bg-white/70">
+              IX–XI вв.
+            </button>
+            <button
+              id="btn-layer-modern"
+              onclick="setMapLayer('modern')"
+              class="layer-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-700 hover:bg-white/70">
+              XXI век
+            </button>
+          </div>
+        </div>
+
+        <!-- Контейнер D3 SVG-карты (реальная географическая проекция, viewBox 0 0 860 560) -->
+        <div class="relative my-3 rounded-xl overflow-hidden border border-slate-200 bg-[#dbeafe]">
+          <!-- Индикатор проекции и кнопка сброса масштаба -->
+          <div class="absolute top-2.5 left-2.5 z-10 flex items-center gap-1.5 bg-white/90 backdrop-blur-sm border border-slate-200/90 rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-700 shadow-sm pointer-events-none">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span id="map-projection-status">Проекция Меркатора • 50m</span>
+          </div>
+
+          <div class="absolute top-2.5 right-2.5 z-10 flex items-center gap-1">
+            <button
+              onclick="zoomMapBy(1.35)"
+              title="Приблизить карту"
+              aria-label="Приблизить карту"
+              class="w-7 h-7 rounded-lg bg-white/95 hover:bg-white border border-slate-200 text-slate-700 font-bold text-sm shadow-sm flex items-center justify-center transition-colors">
+              +
+            </button>
+            <button
+              onclick="zoomMapBy(0.74)"
+              title="Отдалить карту"
+              aria-label="Отдалить карту"
+              class="w-7 h-7 rounded-lg bg-white/95 hover:bg-white border border-slate-200 text-slate-700 font-bold text-sm shadow-sm flex items-center justify-center transition-colors">
+              −
+            </button>
+            <button
+              onclick="resetMapZoom()"
+              title="Сбросить масштаб и положение карты"
+              class="px-2.5 h-7 rounded-lg bg-white/95 hover:bg-white border border-slate-200 text-slate-700 font-semibold text-[11px] shadow-sm transition-colors">
+              Сбросить масштаб
+            </button>
+          </div>
+
+          <svg id="interactive-map" viewBox="0 0 860 560" class="w-full h-auto block select-none cursor-grab active:cursor-grabbing" role="img" aria-label="Реальная географическая карта Европы с проекцией пути Из варяг в греки и коридоров XXI века">
+            <defs>
+              <linearGradient id="seaGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#dbeafe" />
+                <stop offset="100%" stop-color="#bfdbfe" />
+              </linearGradient>
+              <linearGradient id="belarusGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#fed7aa" />
+                <stop offset="100%" stop-color="#fdba74" />
+              </linearGradient>
+              <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+                <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.18" />
+              </filter>
+            </defs>
+
+            <!-- Фоновая акватория морей -->
+            <rect x="0" y="0" width="860" height="560" fill="url(#seaGrad)" />
+
+            <!-- Главная масштабируемая группа карты (управляется d3.zoom) -->
+            <g id="map-viewport">
+              <!-- Слой 0: Градусная координатная сетка -->
+              <g id="layer-graticule"></g>
+
+              <!-- Слой 1: Реальные контуры государств и береговых линий -->
+              <g id="layer-countries"></g>
+
+              <!-- Слой 2: Подписи морей, проливов и ключевых стран -->
+              <g id="layer-geo-labels" pointer-events="none"></g>
+
+              <!-- Слой 3: Древний путь «Из варяг в греки» (IX–XI вв.) в географической проекции -->
+              <g id="layer-ancient" class="map-layer"></g>
+
+              <!-- Слой 4: Современные коридоры и оси XXI века в географической проекции -->
+              <g id="layer-modern" class="map-layer"></g>
+
+              <!-- Слой 5: 5 интерактивных узлов (строго по реальным координатам на суше) -->
+            <g id="layer-hotspots"></g>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Панель быстрого выбора узлов 1–5 прямо под картой (синхронизирована с маркерами) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80 mb-2">
+        <span class="text-xs font-semibold text-slate-600">Быстрый переход к узлу:</span>
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Быстрый выбор узла на карте">
+          <button type="button" onclick="selectHotspot('scandinavia')" data-node-key="scandinavia" class="node-quick-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-white border border-slate-200 text-slate-700 hover:border-blue-400">
+            1. Стокгольм
+          </button>
+          <button type="button" onclick="selectHotspot('novgorod')" data-node-key="novgorod" class="node-quick-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-white border border-slate-200 text-slate-700 hover:border-blue-400">
+            2. Новгород
+          </button>
+          <button type="button" onclick="selectHotspot('belarus_hub')" data-node-key="belarus_hub" class="node-quick-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-orange-600 border border-orange-600 text-white shadow-sm">
+            3. Беларусь
+          </button>
+          <button type="button" onclick="selectHotspot('kyiv_dnieper')" data-node-key="kyiv_dnieper" class="node-quick-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-white border border-slate-200 text-slate-700 hover:border-blue-400">
+            4. Киев
+          </button>
+          <button type="button" onclick="selectHotspot('constantinople')" data-node-key="constantinople" class="node-quick-btn px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-white border border-slate-200 text-slate-700 hover:border-blue-400">
+            5. Стамбул
+          </button>
+        </div>
+      </div>
+
+      <!-- Легенда карты -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-xs text-slate-600">
+      <!-- Правая колонка: Карточка выбранного узла на карте с вкладками -->
+      <aside class="lg:col-span-5 bg-white rounded-2xl shadow-md border border-slate-200/90 p-5 sm:p-6 flex flex-col justify-between">
+        <div>
+          <!-- Навигация по точкам 1–5 в виде пилюль (ID строго совпадают с ключами hotspotsData) -->
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Узел на карте (1–5)</span>
+            <div class="flex items-center gap-1.5" role="group" aria-label="Номер узла">
+              <button type="button" onclick="selectHotspot('scandinavia')" id="pill-scandinavia" data-node-key="scandinavia" title="1. Стокгольм / Бирка" class="hotspot-pill w-7 h-7 rounded-full text-xs font-bold transition-all bg-slate-100 text-slate-700 hover:bg-blue-100">1</button>
+              <button type="button" onclick="selectHotspot('novgorod')" id="pill-novgorod" data-node-key="novgorod" title="2. Великий Новгород" class="hotspot-pill w-7 h-7 rounded-full text-xs font-bold transition-all bg-slate-100 text-slate-700 hover:bg-blue-100">2</button>
+              <button type="button" onclick="selectHotspot('belarus_hub')" id="pill-belarus_hub" data-node-key="belarus_hub" title="3. Полоцк — Орша — Минск (Беларусь)" class="hotspot-pill w-7 h-7 rounded-full text-xs font-bold transition-all bg-orange-600 text-white shadow">3</button>
+              <button type="button" onclick="selectHotspot('kyiv_dnieper')" id="pill-kyiv_dnieper" data-node-key="kyiv_dnieper" title="4. Киев (Поднепровье)" class="hotspot-pill w-7 h-7 rounded-full text-xs font-bold transition-all bg-slate-100 text-slate-700 hover:bg-blue-100">4</button>
+              <button type="button" onclick="selectHotspot('constantinople')" id="pill-constantinople" data-node-key="constantinople" title="5. Константинополь / Стамбул" class="hotspot-pill w-7 h-7 rounded-full text-xs font-bold transition-all bg-slate-100 text-slate-700 hover:bg-blue-100">5</button>
+            </div>
+          </div>
+
+          <!-- Динамическое содержимое карточки точки -->
+          <div id="hotspot-card" class="animate-fade-up">
+            <!-- Заполняется скриптом при загрузке -->
+          </div>
+        </div>
+
+        <!-- Подсказка внизу карточки -->
+        <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span>Все маркеры привязаны к береговой линии</span>
+          <button onclick="nextHotspot()" class="text-[#163a66] hover:text-orange-600 font-semibold inline-flex items-center gap-1 transition-colors">
+            Следующий узел →
+          </button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 3. НИЖНИЙ ИНТЕРАКТИВНЫЙ СТЕНД: ВКЛАДКИ ПРОЕКТА -->
+    <section class="bg-white rounded-2xl shadow-md border border-slate-200/90 overflow-hidden">
+      <!-- Навигация по разделам проекта -->
+      <div class="bg-slate-50 border-b border-slate-200 px-3 sm:px-6 pt-3 flex flex-wrap gap-1.5 sm:gap-2" role="tablist">
+        <button
+          onclick="switchTab('history')"
+          id="tab-btn-history"
+          role="tab"
+          class="tab-btn px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-bold transition-all bg-white text-[#163a66] border-t border-x border-slate-200 -mb-px">
+          1. Историческая основа
+        </button>
+        <button
+          onclick="switchTab('modern')"
+          id="tab-btn-modern"
+          role="tab"
+          class="tab-btn px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 hover:bg-white/60">
+          2. Современные идеи XXI века
+        </button>
+        <button
+          onclick="switchTab('proscons')"
+          id="tab-btn-proscons"
+          role="tab"
+          class="tab-btn px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 hover:bg-white/60">
+          3. Достоинства и недостатки
+        </button>
+        <button
+          onclick="switchTab('quiz')"
+          id="tab-btn-quiz"
+          role="tab"
+          class="tab-btn px-4 py-2.5 rounded-t-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 hover:bg-white/60">
+          4. Мини-проверка знаний
+        </button>
+      </div>
+
+      <!-- Контент вкладок -->
+      <div class="p-5 sm:p-7">
+
+        <!-- ВКЛАДКА 1: ИСТОРИЧЕСКАЯ ОСНОВА -->
+        <div id="tab-content-history" class="tab-panel animate-fade-up">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="md:col-span-2 space-y-4">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-800 text-xs font-medium">
+                IX–XI века • Водно-волоковый путь
+              </div>
+              <h3 class="text-xl font-medium text-slate-900">
+                Как проходил путь «из варяг в греки» по территории Беларуси
+              </h3>
+              <p class="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                В эпоху раннего Средневековья главными магистралями были реки. Путь «из варяг в греки» связывал Северную Европу (Скандинавию и побережье Балтийского моря) с южным направлением и Византией (Чёрное море, Константинополь).
+              </p>
+              <p class="text-sm sm:text-base text-slate-700 leading-relaxed font-normal">
+                По территории современной Беларуси проходили ключевые участки и ответвления этой системы: по Западной Двине (через Полоцк и Витебск) с системой волоков в бассейн Днепра (через Оршу, Могилёв, Рогачёв и далее на Киев).
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/80">
+                  <div class="font-medium text-slate-900 text-sm mb-1">Торговый обмен</div>
+                  <p class="text-xs text-slate-600 leading-relaxed font-normal">
+                    С Севера везли пушнину, мёд, воск, янтарь и оружие; с Юга — ткани, пряности, вино, ювелирные изделия, книги и монеты.
+                  </p>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/80">
+                  <div class="font-medium text-slate-900 text-sm mb-1">Историческое значение</div>
+                  <p class="text-xs text-slate-600 leading-relaxed font-normal">
+                    Путь способствовал росту древних городов, развитию ремёсел и культурным контактам между регионами.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Инфо-карточка справа -->
+            <div class="bg-gradient-to-br from-[#0f294a] to-[#1e4a7a] text-white rounded-2xl p-5 flex flex-col justify-between">
+              <div>
+                <div class="text-xs uppercase tracking-wider text-blue-200 font-medium mb-2">Ключевой вывод</div>
+                <h4 class="text-lg font-medium leading-snug mb-3">
+                  География превратила белорусские земли в естественный перекрёсток
+                </h4>
+                <p class="text-xs sm:text-sm text-blue-100 leading-relaxed font-normal">
+                  Водораздел Балтийского и Черноморского бассейнов проходит через территорию Беларуси. То, что в IX–XI веках преодолевалось с помощью волоков, в XXI веке соотносится с сухопутными магистралями, железными дорогами и логистическими связями.
+                </p>
+              </div>
+              <div class="mt-5 pt-4 border-t border-white/15 text-xs text-amber-200 font-normal">
+                От речных путей и волоков к коридорам XXI века
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ВКЛАДКА 2: СОВРЕМЕННЫЕ ИДЕИ XXI ВЕКА -->
+        <div id="tab-content-modern" class="tab-panel hidden animate-fade-up">
+          <div class="mb-5">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 text-orange-800 text-xs font-medium mb-2">
+              XXI век • Трансъевропейские коридоры и региональные союзы
+            </div>
+            <h3 class="text-xl font-medium text-slate-900">
+              Существуют ли сегодня идеи современного коридора или союза между Севером и Югом Европы?
+            </h3>
+            <p class="text-sm text-slate-600 mt-1 max-w-4xl font-normal">
+              В XXI веке связь Севера и Юга Европы обсуждается и реализуется через транспортно-логистические коридоры, инфраструктурные оси и форматы регионального сотрудничества, на которые сильно влияют экономика и внешняя политика.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <!-- Карточка 1 -->
+            <div class="bg-slate-50 rounded-2xl p-5 border border-slate-200 hover:border-blue-300 transition-colors">
+              <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center font-medium text-base mb-3">
+                01
+              </div>
+              <h4 class="font-medium text-slate-900 text-base mb-2">
+                Транспортные коридоры «Север — Юг»
+              </h4>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3 font-normal">
+                Современные инициативы (направления IX трансъевропейского коридора, автомагистралей и железнодорожных связок между балтийским и черноморским/средиземноморским регионами, а также проекты речных и мультимодальных перевозок) нацелены на ускорение грузопотоков.
+              </p>
+              <div class="text-xs font-normal text-blue-800 bg-blue-50 px-3 py-1.5 rounded-lg">
+                Железные дороги, автотрассы, порты и логистические узлы
+              </div>
+            </div>
+
+            <!-- Карточка 2 -->
+            <div class="bg-slate-50 rounded-2xl p-5 border border-slate-200 hover:border-orange-300 transition-colors">
+              <div class="w-10 h-10 rounded-xl bg-orange-100 text-orange-800 flex items-center justify-center font-medium text-base mb-3">
+                02
+              </div>
+              <h4 class="font-medium text-slate-900 text-base mb-2">
+                Региональные союзы и координация
+              </h4>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3 font-normal">
+                В Европе развиваются форматы межгосударственной координации между странами Балтийского, Черноморского и Средиземноморского/Адриатического направлений. При этом политические разногласия нередко приводят к конкуренции маршрутов и обходным схемам.
+              </p>
+              <div class="text-xs font-normal text-orange-800 bg-orange-50 px-3 py-1.5 rounded-lg">
+                Инфраструктура, энергетика, цифровая связь и политика
+              </div>
+            </div>
+
+            <!-- Карточка 3 -->
+            <div class="bg-slate-50 rounded-2xl p-5 border border-slate-200 hover:border-teal-300 transition-colors">
+              <div class="w-10 h-10 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center font-medium text-base mb-3">
+                03
+              </div>
+              <h4 class="font-medium text-slate-900 text-base mb-2">
+                Беларусь как связующее звено
+              </h4>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3 font-normal">
+                Расположение в центре Европы придаёт Беларуси значение транзитного звена между соседними государствами и направлениями, а отсутствие прямого выхода к морю делает важным сотрудничество с соседями ради доступа к морским портам.
+              </p>
+              <div class="text-xs font-normal text-teal-800 bg-teal-50 px-3 py-1.5 rounded-lg">
+                Транзитное положение и доступ к морским портам
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ВКЛАДКА 3: ДОСТОИНСТВА И НЕДОСТАТКИ (С ПЕРЕКЛЮЧАТЕЛЕМ) -->
+        <div id="tab-content-proscons" class="tab-panel hidden animate-fade-up">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+              <h3 class="text-xl font-medium text-slate-900">
+                Достоинства и недостатки современного коридора или союза «Север — Юг»
+              </h3>
+              <p class="text-xs sm:text-sm text-slate-600 mt-0.5 font-normal">
+                Фильтруйте сравнительный анализ по ключевым сферам
+              </p>
+            </div>
+
+            <!-- Фильтр по сферам: Все / Экономика / Геополитика / Беларусь / Экология -->
+            <div class="flex flex-wrap bg-slate-100 p-1 rounded-xl gap-1 self-start">
+              <button onclick="filterProsCons('all')" id="pc-btn-all" class="pc-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-[#163a66] text-white shadow-sm transition-all">
+                Все сферы
+              </button>
+              <button onclick="filterProsCons('economy')" id="pc-btn-economy" class="pc-btn px-3 py-1.5 rounded-lg text-xs font-normal text-slate-700 hover:bg-white/70 transition-all">
+                Экономика
+              </button>
+              <button onclick="filterProsCons('geopolitics')" id="pc-btn-geopolitics" class="pc-btn px-3 py-1.5 rounded-lg text-xs font-normal text-slate-700 hover:bg-white/70 transition-all">
+                Геополитика
+              </button>
+              <button onclick="filterProsCons('belarus')" id="pc-btn-belarus" class="pc-btn px-3 py-1.5 rounded-lg text-xs font-normal text-slate-700 hover:bg-white/70 transition-all">
+                Беларусь
+              </button>
+              <button onclick="filterProsCons('ecology')" id="pc-btn-ecology" class="pc-btn px-3 py-1.5 rounded-lg text-xs font-normal text-slate-700 hover:bg-white/70 transition-all">
+                Экология и общество
+              </button>
+            </div>
+          </div>
+
+          <!-- Сетка направлений -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="proscons-grid">
+            <!-- Заполняется скриптом -->
+          </div>
+        </div>
+
+        <!-- ВКЛАДКА 4: МИНИ-ПРОВЕРКА ЗНАНИЙ -->
+        <div id="tab-content-quiz" class="tab-panel hidden animate-fade-up">
+          <div class="max-w-3xl mx-auto">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-xl font-medium text-slate-900">Проверка понимания темы</h3>
+                <p class="text-xs sm:text-sm text-slate-600 font-normal">Ответьте на 3 вопроса по содержанию интерактивного плаката</p>
+              </div>
+              <button onclick="resetQuiz()" class="text-xs font-medium text-[#163a66] hover:underline">
+                Сбросить ответы
+              </button>
+            </div>
+
+            <div id="quiz-container" class="space-y-4">
+              <!-- Вопросы генерируются JS -->
+            </div>
+
+            <div id="quiz-summary" class="hidden mt-5 p-4 rounded-xl bg-blue-50 border border-blue-200 text-sm text-blue-950 font-normal"></div>
+
+            <!-- Вопрос для обсуждения -->
+            <div class="mt-6 bg-amber-50/80 border border-amber-200 rounded-2xl p-4 sm:p-5">
+              <div class="text-xs uppercase tracking-wider text-amber-900 font-medium mb-1">
+                Вопрос для обсуждения
+              </div>
+              <p class="text-sm text-slate-900 mb-1.5 font-normal">
+                Что сегодня важнее для устойчивой работы коридора или союза «Север — Юг» — выгодная география или политические договорённости между государствами?
+              </p>
+              <p class="text-xs text-slate-600 leading-relaxed font-normal">
+                Подсказка: сопоставьте постоянство географических условий (рек, водоразделов, расстояний) с изменчивостью границ, тарифов и внешнеполитических решений.
+              </p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Подвал плаката -->
+    <footer class="mt-5 text-center text-xs text-slate-500 pb-4 font-normal">
+      Интерактивный плакат «Из варяг в греки в XXI веке» • Географическая проекция маршрутов и сравнительный анализ
+    </footer>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. ТОЧНЫЕ ГЕОГРАФИЧЕСКИЕ ДАННЫЕ ДЛЯ 5 КЛЮЧЕВЫХ УЗЛОВ [lon, lat]
+    // =========================================================================
+    const hotspotsData = {
+      scandinavia: {
+        number: '1',
+        shortName: 'Стокгольм',
+        coords: [18.0686, 59.3293],
+        coordsLabel: '59.33° с.ш., 18.07° в.д.',
+        geoBadge: 'Скандинавия • Стокгольм / Бирка (Швеция)',
+        badgeColor: 'bg-sky-100 text-sky-900',
+        color: '#0369a1',
+        pulseColor: '#0284c7',
+        title: 'Точка 1. Скандинавский исток: Стокгольм и Бирка',
+        ancientText: 'В IX–XI веках торговый город Бирка на острове Бьёркё (озеро Меларен, рядом с современным Стокгольмом) и остров Готланд служили главной отправной точкой скандинавских купцов и варяжских дружин. Отсюда ладьи пересекали Балтийское море и входили в Финский или Рижский заливы.',
+        modernText: 'В XXI веке Стокгольм и паромно-железнодорожные терминалы Швеции (Нюнесхамн, Треллеборг, Истад) формируют северный полюс трансъевропейских транспортных осей, связывающих Скандинавию со странами Балтии, Центральной и Южной Европы.',
+        keyFact: 'Берег озера Меларен и пролива Сальтшён при выходе в Балтийское море (Швеция).'
+      },
+      novgorod: {
+        number: '2',
+        shortName: 'Новгород',
+        coords: [31.2755, 58.5228],
+        coordsLabel: '58.52° с.ш., 31.28° в.д.',
+        geoBadge: 'Приневье и Волхов • Великий Новгород (Россия)',
+        badgeColor: 'bg-indigo-100 text-indigo-900',
+        color: '#4338ca',
+        pulseColor: '#6366f1',
+        title: 'Точка 2. Северный речной узел: Ладога, Волхов и Великий Новгород',
+        ancientText: 'Из Балтийского моря суда шли по реке Неве в Ладожское озеро («Нево»), затем поднимались по реке Волхов в Великий Новгород и далее по реке Ловать к системе водораздельных волоков, откуда открывался водный путь в верховья Западной Двины и Днепра.',
+        modernText: 'В XXI веке Северо-Западный транспортный узел (Санкт-Петербург — порты Финского залива — Великий Новгород) выступает крупным логистическим распределителем, стыкующим балтийские морские линии с железнодорожными и автомобильными магистралями в сторону Беларуси и Юга.',
+        keyFact: 'Исток реки Волхов у озера Ильмень, Новгородская область, Россия.'
+      },
+      belarus_hub: {
+        number: '3',
+        shortName: 'Беларусь',
+        coords: [28.7686, 55.4856],
+        coordsLabel: '55.49° с.ш., 28.77° в.д. (Полоцк) / 53.90° с.ш., 27.56° в.д. (Минск)',
+        geoBadge: 'Водораздел морей • Полоцк — Орша — Минск (Беларусь)',
+        badgeColor: 'bg-orange-100 text-orange-900',
+        color: '#c2410c',
+        pulseColor: '#ea580c',
+        title: 'Точка 3. Белорусский транзитный узел: Полоцк, Орша и Минск',
+        ancientText: 'По территории современной Беларуси проходила западнодвинская магистраль пути (через Полоцк и Витебск) и важнейшая система волоков между Западной Двиной и Днепром (в районе Орши и Смоленска), где суда перетаскивали по суше из бассейна Балтийского моря в бассейн Чёрного моря.',
+        modernText: 'В XXI веке Республика Беларусь выполняет роль связующего «моста» в центре Европы: через Минск, Витебск и Оршу проходят IX трансъевропейский коридор «Север — Юг» и трансконтинентальные железнодорожные маршруты «Запад — Восток».',
+        keyFact: 'Главный речной водораздел Восточно-Европейской равнины на территории Республики Беларусь.'
+      },
+      kyiv_dnieper: {
+        number: '4',
+        shortName: 'Киев',
+        coords: [30.5234, 50.4501],
+        coordsLabel: '50.45° с.ш., 30.52° в.д.',
+        geoBadge: 'Среднее Поднепровье • Киев (Украина)',
+        badgeColor: 'bg-sky-100 text-sky-900',
+        color: '#0369a1',
+        pulseColor: '#0284c7',
+        title: 'Точка 4. Днепровский перекрёсток: Киев и выход к Чёрному морю',
+        ancientText: 'В Киеве после весеннего ледохода собирались и переоснащались торговые караваны со всей Восточной Европы перед самым опасным участком маршрута — днепровскими порогами. Пройдя пороги и Днепровский лиман, ладьи выходили в Чёрное море.',
+        modernText: 'В XXI веке этот участок входит в географический контур мультимодальных коридоров от Балтики к черноморским портам (Одесса, Черноморск, Констанца), обеспечивая континентальным государствам выход к южным морским акваториям.',
+        keyFact: 'Правый берег реки Днепр на перекрёстке речных путей Восточной Европы.'
+      },
+      constantinople: {
+        number: '5',
+        shortName: 'Стамбул',
+        coords: [28.9784, 41.0082],
+        coordsLabel: '41.01° с.ш., 28.98° в.д.',
+        geoBadge: 'Пролив Босфор • Константинополь / Стамбул (Турция)',
+        badgeColor: 'bg-teal-100 text-teal-900',
+        color: '#0f766e',
+        pulseColor: '#0d9488',
+        title: 'Точка 5. Южный полюс пути: Константинополь / Стамбул',
+        ancientText: 'Царьград (Константинополь) — столица Византийской империи на европейском берегу пролива Босфор у бухты Золотой Рог. Здесь завершался путь «из варяг в греки», велась беспошлинная торговля по договорам Руси с Византией и осуществлялся культурный обмен.',
+        modernText: 'В XXI веке Стамбул и черноморские проливы (Босфор и Дарданеллы) остаются стратегическим транспортно-логистическим узлом Евразии, соединяющим Черноморский регион со Средиземным морем и мировыми океанскими линиями.',
+        keyFact: 'Европейский берег пролива Босфор на стыке Чёрного и Мраморного морей.'
+      }
+    };
+
+    const hotspotOrder = ['scandinavia', 'novgorod', 'belarus_hub', 'kyiv_dnieper', 'constantinople'];
+    let currentHotspotKey = 'belarus_hub';
+    let currentCardSubTab = 'both';
+    let currentMapLayer = 'compare';
+
+    // =========================================================================
+    // 2. ДАННЫЕ ДЛЯ РАЗДЕЛА «ДОСТОИНСТВА И НЕДОСТАТКИ»
+    // =========================================================================
+    const prosConsData = [
+      {
+        id: 'economy',
+        category: 'Экономика и логистика',
+        icon: '🚆',
+        pros: [
+          'Сокращение времени и стоимости доставки грузов между портами Балтийского и Чёрного/Средиземного морей.',
+          'Привлечение инвестиций в железные дороги, автобаны, логистические центры и придорожный сервис.',
+          'Рост доходов бюджетов от транзитных сборов и таможенного оформления.'
+        ],
+        cons: [
+          'Высокая капиталоёмкость: строительство и модернизация магистралей требуют миллиардных вложений и долго окупаются.',
+          'Зависимость грузопотоков от мировой экономической конъюнктуры и тарифной конкуренции с морскими путями.'
+        ]
+      },
+      {
+        id: 'geopolitics',
+        category: 'Геополитика и безопасность',
+        icon: '🌐',
+        pros: [
+          'Экономическая взаимозависимость снижает риск конфликтов и стимулирует мирный диалог между государствами.',
+          'Укрепление региональной интеграции и включённость стран в глобальные цепочки поставок.'
+        ],
+        cons: [
+          'Высокая уязвимость маршрутов от санкций, закрытия пограничных переходов и военно-политической напряжённости.',
+          'Попытки отдельных блоков использовать транспортные союзы для геополитического давления и изоляции соседей.'
+        ]
+      },
+      {
+        id: 'belarus',
+        category: 'Положение Республики Беларусь',
+        icon: '🇧🇾',
+        pros: [
+          'Реализация выгодного положения «моста» в центре Европы на пересечении путей «Север — Юг» и «Запад — Восток».',
+          'Получение стабильного выхода к морским портам соседних государств для белорусского экспорта.'
+        ],
+        cons: [
+          'Риск транспортной блокады или перенаправления грузопотоков в обход Беларуси при ухудшении отношений с соседями.',
+          'Необходимость постоянно балансировать интересы разных центров силы (ЕС, России, Китая).'
+        ]
+      },
+      {
+        id: 'ecology',
+        category: 'Экология и общество',
+        icon: '🌿',
+        pros: [
+          'Развитие гуманитарных, туристических и культурных обменов между странами Севера и Юга Европы.',
+          'Внедрение современных «зелёных» стандартов электрифицированного железнодорожного транспорта.'
+        ],
+        cons: [
+          'Увеличение антропогенной нагрузки на уникальные природные экосистемы (особенно при проектах углубления рек, таких как Полесье / E40).',
+          'Сложность унификации технических, таможенных и правовых норм разных стран.'
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 3. ВОПРОСЫ ДЛЯ ИНТЕРАКТИВНОГО МИНИ-ТЕСТА
+    // =========================================================================
+    const quizQuestions = [
+      {
+        q: '1. Какую географическую особенность территории Беларуси использовали купцы в IX–XI веках на пути «из варяг в греки»?',
+        options: [
+          'Прямой выход к незамерзающему побережью Балтийского моря',
+          'Близость верховий рек бассейнов Балтийского (Западная Двина) и Чёрного (Днепр) морей и систему волоков',
+          'Судоходный канал, соединяющий Неман и Дунай'
+        ],
+        correct: 1,
+        explanation: 'Верно! Водораздел Балтийского и Черноморского бассейнов проходит по территории Беларуси, что позволяло перетаскивать суда волоком между Западной Двиной и Днепром (в районе Орши и Смоленска).'
+      },
+      {
+        q: '2. В чём заключается главная геополитическая функция Беларуси в современных транспортных проектах согласно § 9 учебника?',
+        options: [
+          'Роль транзитного «моста» в центре Европы между Западом и Востоком, а также Севером и Югом',
+          'Монопольный контроль над морскими проливами Балтики',
+          'Полный отказ от участия в международных транспортных коридорах'
+        ],
+        correct: 0,
+        explanation: 'Правильно! Находясь в центре Европы и не имея прямого выхода к морю, Беларусь выступает связующим транзитным звеном между соседними регионами и крупными рынками.'
+      },
+      {
+        q: '3. Какой фактор является основным риском (недостатком) для сухопутных коридоров «Север — Юг» в XXI веке?',
+        options: [
+          'Полное отсутствие железных дорог в Восточной Европе',
+          'Зависимость от геополитических противоречий, санкций и закрытия пограничных переходов',
+          'Сезонное пересыхание Балтийского и Чёрного морей'
+        ],
+        correct: 1,
+        explanation: 'Точно! В отличие от древности, когда главным препятствием были речные пороги, в XXI веке решающее влияние оказывают политические договорённости, тарифы и пограничные барьеры.'
+      }
+    ];
+
+    let userQuizAnswers = {};
+
+    // =========================================================================
+    // 4. ГЕОГРАФИЧЕСКАЯ ПРОЕКЦИЯ D3.JS + TOPOJSON (РЕАЛЬНЫЕ ГРАНИЦЫ ЕВРОПЫ)
+    // =========================================================================
+    let mapProjection = null;
+    let mapZoomBehavior = null;
+    let mapSvgSelection = null;
+
+    // Резервный GeoJSON (высокодетализированные контуры ключевых стран региона на случай недоступности CDN)
+    const fallbackEuropeGeoJSON = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          id: '112',
+          properties: { name: 'Belarus' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [23.48, 53.91], [24.20, 53.95], [25.55, 54.22], [26.60, 55.68], [28.15, 56.17],
+              [30.88, 55.72], [31.78, 54.82], [32.77, 53.40], [31.55, 52.12], [30.55, 51.30],
+              [27.85, 51.55], [24.10, 51.88], [23.18, 52.28], [23.80, 53.20], [23.48, 53.91]
+            ]]
+          }
+        },
+        {
+          id: '752',
+          properties: { name: 'Sweden' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [11.2, 58.9], [14.5, 61.5], [18.8, 63.8], [23.9, 65.8], [21.5, 64.2],
+              [17.5, 60.8], [18.7, 59.4], [16.5, 56.8], [14.2, 55.4], [12.8, 56.2], [11.2, 58.9]
+            ]]
+          }
+        },
+        {
+          id: '246',
+          properties: { name: 'Finland' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [21.3, 60.5], [24.0, 65.8], [28.5, 66.5], [30.2, 64.0], [31.4, 62.5],
+              [28.5, 60.6], [24.9, 60.1], [22.2, 60.1], [21.3, 60.5]
+            ]]
+          }
+        },
+        {
+          id: '233',
+          properties: { name: 'Estonia' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [23.5, 59.2], [28.1, 59.4], [27.5, 57.6], [24.4, 57.9], [23.5, 59.2]
+            ]]
+          }
+        },
+        {
+          id: '428',
+          properties: { name: 'Latvia' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [21.1, 57.6], [24.4, 57.9], [28.1, 57.5], [28.15, 56.17], [26.60, 55.68],
+              [24.2, 56.4], [21.0, 56.1], [21.1, 57.6]
+            ]]
+          }
+        },
+        {
+          id: '440',
+          properties: { name: 'Lithuania' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [21.0, 56.1], [24.2, 56.4], [26.60, 55.68], [25.55, 54.22], [23.48, 53.91],
+              [22.8, 54.4], [21.1, 55.3], [21.0, 56.1]
+            ]]
+          }
+        },
+        {
+          id: '616',
+          properties: { name: 'Poland' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [14.2, 53.9], [18.6, 54.4], [22.8, 54.4], [23.48, 53.91], [23.80, 53.20],
+              [23.18, 52.28], [24.10, 51.88], [22.6, 49.1], [18.8, 49.5], [14.8, 51.1], [14.2, 53.9]
+            ]]
+          }
+        },
+        {
+          id: '804',
+          properties: { name: 'Ukraine' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [22.6, 49.1], [24.10, 51.88], [27.85, 51.55], [30.55, 51.30], [31.55, 52.12],
+              [34.5, 51.6], [38.2, 49.8], [39.5, 47.2], [35.2, 46.1], [33.5, 44.5],
+              [31.8, 46.6], [29.6, 45.4], [28.2, 48.2], [24.5, 48.0], [22.6, 49.1]
+            ]]
+          }
+        },
+        {
+          id: '642',
+          properties: { name: 'Romania' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [22.5, 48.0], [28.2, 48.2], [29.6, 45.4], [28.5, 43.8], [22.7, 44.2], [21.0, 46.2], [22.5, 48.0]
+            ]]
+          }
+        },
+        {
+          id: '100',
+          properties: { name: 'Bulgaria' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [22.7, 44.2], [28.5, 43.8], [28.0, 42.0], [26.3, 41.7], [22.9, 41.5], [22.7, 44.2]
+            ]]
+          }
+        },
+        {
+          id: '300',
+          properties: { name: 'Greece' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [20.2, 39.8], [22.9, 41.5], [26.3, 41.7], [25.8, 40.8], [23.8, 38.0], [22.4, 36.8], [20.2, 39.8]
+            ]]
+          }
+        },
+        {
+          id: '792',
+          properties: { name: 'Turkey' },
+          geometry: {
+            type: 'MultiPolygon',
+            coordinates: [
+              [[[26.3, 41.7], [28.0, 42.0], [29.05, 41.22], [28.95, 40.98], [26.8, 40.5], [26.3, 41.7]]],
+              [[[26.2, 40.1], [29.15, 41.20], [34.5, 42.0], [41.5, 41.5], [42.0, 37.5], [35.5, 36.8], [27.2, 37.2], [26.2, 40.1]]]
+            ]
+          }
+        },
+        {
+          id: '643',
+          properties: { name: 'Russia' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[
+              [28.1, 59.4], [30.2, 60.1], [31.4, 62.5], [30.2, 64.0], [28.5, 66.5],
+              [44.0, 66.5], [44.0, 44.0], [39.0, 45.0], [39.5, 47.2], [38.2, 49.8],
+              [34.5, 51.6], [31.55, 52.12], [32.77, 53.40], [31.78, 54.82], [30.88, 55.72],
+              [28.15, 56.17], [28.1, 57.5], [28.1, 59.4]
+            ]]
+          }
+        }
+      ]
+    };
+
+    async function initGeographicMap() {
+      const width = 860;
+      const height = 560;
+
+      // Единая географическая проекция Меркатора, центрированная на Восточную, Северную и Юго-Восточную Европу
+      mapProjection = d3.geoMercator()
+        .center([27.5, 52.2])
+        .scale(1080)
+        .translate([width / 2, height / 2]);
+
+      const geoPath = d3.geoPath().projection(mapProjection);
+      mapSvgSelection = d3.select('#interactive-map');
+      const viewport = mapSvgSelection.select('#map-viewport');
+
+      // 1. Отрисовка координатной сетки (широта и долгота через каждые 5°)
+      const graticule = d3.geoGraticule().step([5, 5]);
+      viewport.select('#layer-graticule')
+        .append('path')
+        .datum(graticule())
+        .attr('class', 'graticule-line')
+        .attr('d', geoPath);
+
+      // 2. Загрузка реальных государственных границ мира/Европы (50m) через TopoJSON
+      let countriesFeatures = null;
+      const statusEl = document.getElementById('map-projection-status');
+
+      try {
+        const response = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json');
+        if (!response.ok) throw new Error('Network response was not ok');
+        const worldTopo = await response.json();
+        countriesFeatures = topojson.feature(worldTopo, worldTopo.objects.countries).features;
+        if (statusEl) statusEl.textContent = 'Проекция Меркатора • Реальные границы (50m)';
+      } catch (err) {
+        console.warn('Не удалось загрузить world-atlas из CDN, используется резервный векторный слой:', err);
+        countriesFeatures = fallbackEuropeGeoJSON.features;
+        if (statusEl) statusEl.textContent = 'Проекция Меркатора • Векторный контур';
+      }
+
+      // 3. Отрисовка современных государственных границ и выделение Республики Беларусь (ISO numeric 112)
+      viewport.select('#layer-countries')
+        .selectAll('path')
+        .data(countriesFeatures)
+        .enter()
+        .append('path')
+        .attr('d', geoPath)
+        .attr('class', d => {
+          const idStr = String(d.id);
+          const nameStr = (d.properties && d.properties.name) ? d.properties.name : '';
+          const isBelarus = idStr === '112' || nameStr === 'Belarus';
+          return isBelarus ? 'country-shape country-belarus' : 'country-shape';
+        })
+        .append('title')
+        .text(d => (d.properties && d.properties.name) ? d.properties.name : 'Государство');
+
+      // 4. Отрисовка географических подписей стран и морей по реальным координатам
+      renderGeoLabels(viewport);
+
+      // 5. Отрисовка двух проекционных слоёв маршрутов (IX–XI вв. и XXI в.)
+      renderProjectedRoutes(viewport);
+
+      // 6. Отрисовка 5 интерактивных узлов строго по [lon, lat]
+      renderProjectedHotspots(viewport);
+
+      // 7. Настройка интерактивного масштабирования и панорамирования (d3.zoom)
+      // Фильтр исключает перехват событий зума при нажатии на маркеры узлов (.hotspot-group),
+      // чтобы клики и касания по точкам 1–5 срабатывали мгновенно без конфликта с drag
+      mapZoomBehavior = d3.zoom()
+        .scaleExtent([0.85, 5.5])
+        .filter((event) => {
+          if (event.target && event.target.closest && event.target.closest('.hotspot-group')) {
+            return false;
+          }
+          return (!event.ctrlKey || event.type === 'wheel') && !event.button;
+        })
+        .on('zoom', (event) => {
+          viewport.attr('transform', event.transform);
+        });
+
+      mapSvgSelection.call(mapZoomBehavior);
+      setMapLayer(currentMapLayer);
+      highlightActiveMapMarker(currentHotspotKey);
+    }
+
+    function renderGeoLabels(viewport) {
+      const labelsGroup = viewport.select('#layer-geo-labels');
+
+      // Подписи морей и проливов в акваториях
+      const seaLabels = [
+        { text: 'БАЛТИЙСКОЕ МОРЕ', coords: [19.4, 57.3], size: '10px', rotate: -32 },
+        { text: 'Финский зал.', coords: [26.8, 59.95], size: '8px', rotate: -8 },
+        { text: 'ЧЁРНОЕ МОРЕ', coords: [34.2, 43.3], size: '11.5px', rotate: 0 },
+        { text: 'Мраморное м.', coords: [28.1, 40.68], size: '7.5px', rotate: 0 },
+        { text: 'ЭГЕЙСКОЕ МОРЕ', coords: [24.8, 39.2], size: '9px', rotate: 0 },
+        { text: 'пр. Босфор', coords: [30.15, 41.32], size: '7.5px', rotate: 0 }
+      ];
+
+      seaLabels.forEach(item => {
+        const [x, y] = mapProjection(item.coords);
+        labelsGroup.append('text')
+          .attr('x', x)
+          .attr('y', y)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', item.size)
+          .attr('font-weight', '800')
+          .attr('fill', '#1d4ed8')
+          .attr('letter-spacing', '0.5')
+          .attr('transform', item.rotate ? `rotate(${item.rotate}, ${x}, ${y})` : null)
+          .text(item.text);
+      });
+
+      // Подписи современных государств на суше
+      const countryLabels = [
+        { text: 'ШВЕЦИЯ', coords: [15.6, 60.4], bold: false },
+        { text: 'ФИНЛЯНДИЯ', coords: [26.4, 62.2], bold: false },
+        { text: 'Эстония', coords: [25.5, 58.7], bold: false },
+        { text: 'Латвия', coords: [25.6, 56.95], bold: false },
+        { text: 'Литва', coords: [23.9, 55.35], bold: false },
+        { text: 'БЕЛАРУСЬ', coords: [27.9, 53.55], bold: true },
+        { text: 'ПОЛЬША', coords: [19.4, 52.1], bold: false },
+        { text: 'УКРАИНА', coords: [31.8, 49.0], bold: false },
+        { text: 'РОССИЯ', coords: [36.8, 56.2], bold: false },
+        { text: 'РУМЫНИЯ', coords: [24.9, 45.9], bold: false },
+        { text: 'БОЛГАРИЯ', coords: [25.3, 42.7], bold: false },
+        { text: 'ГРЕЦИЯ', coords: [22.2, 39.3], bold: false },
+        { text: 'ТУРЦИЯ', coords: [34.2, 39.2], bold: false }
+      ];
+
+      countryLabels.forEach(item => {
+        const [x, y] = mapProjection(item.coords);
+        labelsGroup.append('text')
+          .attr('x', x)
+          .attr('y', y)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', item.bold ? '10.5px' : '9px')
+          .attr('font-weight', item.bold ? '800' : '600')
+          .attr('fill', item.bold ? '#7c2d12' : '#475569')
+          .text(item.text);
+      });
+    }
+
+    function renderProjectedRoutes(viewport) {
+      const lineGenerator = d3.line()
+        .x(d => mapProjection(d)[0])
+        .y(d => mapProjection(d)[1])
+        .curve(d3.curveCatmullRom.alpha(0.45));
+
+      const straightLineGenerator = d3.line()
+        .x(d => mapProjection(d)[0])
+        .y(d => mapProjection(d)[1])
+        .curve(d3.curveCatmullRom.alpha(0.25));
+
+      // -----------------------------------------------------------------------
+      // СЛОЙ 1: ДРЕВНИЙ ПУТЬ «ИЗ ВАРЯГ В ГРЕКИ» (IX–XI ВВ.)
+      // -----------------------------------------------------------------------
+      const ancientGroup = viewport.select('#layer-ancient');
+
+      // Основная северная ветвь: Стокгольм/Бирка -> Балтика -> Финский залив -> Нева -> Ладога -> Волхов (Новгород) -> Ловать -> волок к Днепру (Орша/Смоленск) -> Киев -> Днепр -> западный берег Чёрного моря -> Босфор (Константинополь)
+      const mainAncientCoords = [
+        [18.0686, 59.3293], // Стокгольм / Бирка
+        [20.4, 59.2],       // Балтийское море
+        [24.5, 59.65],      // Финский залив
+        [29.8, 59.95],      // Устье Невы
+        [31.4, 60.45],      // Ладожское озеро
+        [31.2755, 58.5228], // Великий Новгород (р. Волхов)
+        [31.0, 56.6],       // р. Ловать
+        [31.6, 54.8],       // Волок у Смоленска / Орши
+        [30.4172, 54.5081], // Орша (верхний Днепр)
+        [30.25, 52.3],      // Днепр (Лоев / устье Припяти)
+        [30.5234, 50.4501], // Киев
+        [33.4, 49.0],       // Кременчугская излучина Днепра
+        [35.1, 47.8],       // Днепровские пороги (Запорожье)
+        [32.6, 46.5],       // Днепровский лиман (Очаков / Березань)
+        [30.2, 45.2],       // Вдоль западного берега Чёрного моря (устье Дуная)
+        [28.8, 43.2],       // Берег Болгарии (Варна)
+        [28.9784, 41.0082]  // Константинополь (европейский берег Босфора)
+      ];
+
+      ancientGroup.append('path')
+        .datum(mainAncientCoords)
+        .attr('d', lineGenerator)
+        .attr('fill', 'none')
+        .attr('stroke', '#d97706')
+        .attr('stroke-width', 3.2)
+        .attr('stroke-linecap', 'round')
+        .attr('class', 'route-dash-ancient');
+
+      // Западнодвинская ветвь через территорию Беларуси: Рижский залив -> Зап. Двина (Полоцк — Витебск) -> волок к Орше
+      const dvinaBranchCoords = [
+        [23.8, 57.3],       // Рижский залив
+        [24.1052, 56.9496], // Рига (устье Зап. Двины)
+        [26.5, 55.9],       // Зап. Двина (Двинск)
+        [28.7686, 55.4856], // Полоцк (Беларусь)
+        [30.2049, 55.1904], // Витебск (Беларусь)
+        [30.4172, 54.5081]  // Волок на Оршу (Днепр)
+      ];
+
+      ancientGroup.append('path')
+        .datum(dvinaBranchCoords)
+        .attr('d', lineGenerator)
+        .attr('fill', 'none')
+        .attr('stroke', '#ea580c')
+        .attr('stroke-width', 2.8)
+        .attr('stroke-dasharray', '6 4')
+        .attr('stroke-linecap', 'round');
+
+      // Подписи рек и исторических центров на карте
+      const ancientAnnotations = [
+        { text: 'р. Волхов', coords: [32.3, 59.2], color: '#92400e', size: '8px' },
+        { text: 'р. Зап. Двина', coords: [26.3, 56.35], color: '#9a3412', size: '8px' },
+        { text: 'Полоцк', coords: [28.2, 55.1], color: '#9a3412', size: '8.5px', bold: true },
+        { text: 'Орша (волок)', coords: [31.5, 54.3], color: '#9a3412', size: '8px' },
+        { text: 'р. Днепр', coords: [32.3, 49.7], color: '#92400e', size: '8px' },
+        { text: 'Киев', coords: [29.5, 50.3], color: '#92400e', size: '8.5px', bold: true },
+        { text: 'Константинополь', coords: [27.3, 41.35], color: '#92400e', size: '8.5px', bold: true }
+      ];
+
+      ancientAnnotations.forEach(a => {
+        const [x, y] = mapProjection(a.coords);
+        ancientGroup.append('text')
+          .attr('x', x)
+          .attr('y', y)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', a.size)
+          .attr('font-weight', a.bold ? '800' : '600')
+          .attr('fill', a.color)
+          .text(a.text);
+      });
+
+      // -----------------------------------------------------------------------
+      // СЛОЙ 2: XXI ВЕК — КОРИДОР «СЕВЕР — ЮГ» И ОСЬ «ТРЁХ МОРЕЙ»
+      // -----------------------------------------------------------------------
+      const modernGroup = viewport.select('#layer-modern');
+
+      // 1) Восточно-европейский мультимодальный коридор «Север — Юг» через Беларусь (IX коридор / Балтика — Минск — Киев/Одесса — Констанца — Стамбул)
+      const modernCorridorEast = [
+        [24.7536, 59.4370], // Таллин (Балтика)
+        [24.1052, 56.9496], // Рига
+        [25.2797, 54.6872], // Вильнюс
+        [27.5615, 53.9045], // Минск (Беларусь)
+        [30.5234, 50.4501], // Киев
+        [30.7233, 46.4825], // Одесса (Чёрное море)
+        [28.6348, 44.1733], // Констанца (Румыния)
+        [28.9784, 41.0082]  // Стамбул (Босфор)
+      ];
+
+      modernGroup.append('path')
+        .datum(modernCorridorEast)
+        .attr('d', straightLineGenerator)
+        .attr('fill', 'none')
+        .attr('stroke', '#0284c7')
+        .attr('stroke-width', 3.4)
+        .attr('stroke-linecap', 'round')
+        .attr('opacity', 0.9);
+
+      // Ответвление от Минска к порту Клайпеда (Балтика) и Москве (ось Запад — Восток)
+      const belarusPortLink = [
+        [21.1443, 55.7033], // Клайпеда
+        [27.5615, 53.9045], // Минск
+        [30.4172, 54.5081], // Орша
+        [37.6173, 55.7558]  // Москва
+      ];
+
+      modernGroup.append('path')
+        .datum(belarusPortLink)
+        .attr('d', straightLineGenerator)
+        .attr('fill', 'none')
+        .attr('stroke', '#6366f1')
+        .attr('stroke-width', 2.4)
+        .attr('stroke-linecap', 'round')
+        .attr('opacity', 0.8);
+
+      // 2) Западная ось Инициативы «Трёх морей» / Via Carpatia (Стокгольм — Гданьск — Варшава — Бухарест — Салоники/Стамбул)
+      const threeSeasCorridor = [
+        [18.0686, 59.3293], // Стокгольм
+        [18.6466, 54.3520], // Гданьск
+        [21.0122, 52.2297], // Варшава
+        [26.1025, 44.4268], // Бухарест
+        [22.9444, 40.6401]  // Салоники (Эгейское море)
+      ];
+
+      modernGroup.append('path')
+        .datum(threeSeasCorridor)
+        .attr('d', straightLineGenerator)
+        .attr('fill', 'none')
+        .attr('stroke', '#0d9488')
+        .attr('stroke-width', 2.6)
+        .attr('stroke-dasharray', '8 4')
+        .attr('stroke-linecap', 'round')
+        .attr('opacity', 0.88);
+
+      // Подпись Минска на современном слое
+      const [minskX, minskY] = mapProjection([27.5615, 53.9045]);
+      modernGroup.append('circle')
+        .attr('cx', minskX)
+        .attr('cy', minskY)
+        .attr('r', 4)
+        .attr('fill', '#1e3a8a')
+        .attr('stroke', 'white')
+        .attr('stroke-width', 1.2);
+
+      modernGroup.append('text')
+        .attr('x', minskX - 8)
+        .attr('y', minskY - 7)
+        .attr('text-anchor', 'end')
+        .attr('font-size', '8.5px')
+        .attr('font-weight', '800')
+        .attr('fill', '#1e3a8a')
+        .text('Минск');
+    }
+
+    function renderProjectedHotspots(viewport) {
+      const hotspotsGroup = viewport.select('#layer-hotspots');
+      hotspotsGroup.selectAll('*').remove();
+
+      hotspotOrder.forEach(key => {
+        const item = hotspotsData[key];
+        const [x, y] = mapProjection(item.coords);
+
+        const g = hotspotsGroup.append('g')
+          .attr('class', 'hotspot-group node-marker')
+          .attr('id', `marker-${key}`)
+          .attr('data-node-key', key)
+          .attr('tabindex', '0')
+          .attr('role', 'button')
+          .attr('aria-label', `Точка ${item.number}: ${item.title}`)
+          .on('pointerdown', (event) => {
+            // Останавливаем всплытие к d3.zoom, чтобы касание или клик сразу открывали карточку
+            event.stopPropagation();
+          })
+          .on('click', (event) => {
+            event.stopPropagation();
+            selectHotspot(key);
+          })
+          .on('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              event.stopPropagation();
+              selectHotspot(key);
+            }
+          });
+
+        // Невидимая расширенная область нажатия (радиус 18px) для удобного клика и тапа на мобильных
+        g.append('circle')
+          .attr('cx', x)
+          .attr('cy', y)
+          .attr('r', 18)
+          .attr('fill', 'transparent');
+
+        // Пульсирующее кольцо
+        g.append('circle')
+          .attr('cx', x)
+          .attr('cy', y)
+          .attr('r', 11)
+          .attr('fill', item.pulseColor)
+          .attr('class', 'hotspot-pulse')
+          .attr('pointer-events', 'none');
+
+        // Внешнее кольцо выделения активного узла
+        g.append('circle')
+          .attr('cx', x)
+          .attr('cy', y)
+          .attr('r', 12)
+          .attr('fill', 'none')
+          .attr('stroke', '#0f172a')
+          .attr('stroke-width', 2)
+          .attr('stroke-dasharray', '3 2')
+          .attr('class', 'active-ring hidden')
+          .attr('pointer-events', 'none');
+
+        // Основной маркер
+        const core = g.append('g')
+          .attr('class', 'hotspot-core')
+          .attr('pointer-events', 'none');
+
+        core.append('circle')
+          .attr('cx', x)
+          .attr('cy', y)
+          .attr('r', 9)
+          .attr('fill', item.color)
+          .attr('stroke', 'white')
+          .attr('stroke-width', 2.2)
+          .attr('filter', 'url(#softShadow)');
+
+        core.append('text')
+          .attr('x', x)
+          .attr('y', y + 3.5)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', '10px')
+          .attr('font-weight', '800')
+          .attr('fill', 'white')
+          .text(item.number);
+      });
+    }
+
+    function highlightActiveMapMarker(key) {
+      if (!mapSvgSelection) return;
+      mapSvgSelection.selectAll('.hotspot-group').classed('is-active', false);
+      mapSvgSelection.selectAll('.hotspot-group .active-ring').classed('hidden', true);
+
+      const activeMarker = mapSvgSelection.select(`#marker-${key}`);
+      if (!activeMarker.empty()) {
+        activeMarker.classed('is-active', true);
+        activeMarker.select('.active-ring').classed('hidden', false);
+        activeMarker.raise();
+      }
+    }
+
+    function resetMapZoom() {
+      if (mapSvgSelection && mapZoomBehavior) {
+        mapSvgSelection.transition().duration(350).call(mapZoomBehavior.transform, d3.zoomIdentity);
+      }
+    }
+
+    // =========================================================================
+    // 5. ПЕРЕКЛЮЧЕНИЕ СЛОЁВ КАРТЫ (СРАВНЕНИЕ / IX–XI ВВ. / XXI ВЕК)
+    // =========================================================================
+    function setMapLayer(layer) {
+      currentMapLayer = layer;
+
+      document.querySelectorAll('.layer-btn').forEach(btn => {
+        btn.classList.remove('bg-[#163a66]', 'text-white', 'shadow-sm');
+        btn.classList.add('text-slate-700', 'hover:bg-white/70');
+      });
+
+      const activeBtn = document.getElementById(`btn-layer-${layer}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-[#163a66]', 'text-white', 'shadow-sm');
+        activeBtn.classList.remove('text-slate-700', 'hover:bg-white/70');
+      }
+
+      const ancientLayer = document.getElementById('layer-ancient');
+      const modernLayer = document.getElementById('layer-modern');
+
+      if (ancientLayer && modernLayer) {
+        if (layer === 'ancient') {
+          ancientLayer.style.opacity = '1';
+          modernLayer.style.opacity = '0.08';
+        } else if (layer === 'modern') {
+          ancientLayer.style.opacity = '0.08';
+          modernLayer.style.opacity = '1';
+        } else {
+          ancientLayer.style.opacity = '1';
+          modernLayer.style.opacity = '1';
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. ФУНКЦИИ ВЫБОРА ТОЧКИ (HOTSPOT) И ВКЛАДОК ВНУТРИ КАРТОЧКИ
+    // =========================================================================
+    function setCardSubTab(subTab) {
+      currentCardSubTab = subTab;
+      selectHotspot(currentHotspotKey, false);
+    }
+
+    function selectHotspot(key, animate = true) {
+      if (!hotspotsData[key]) return;
+      currentHotspotKey = key;
+      const data = hotspotsData[key];
+      const card = document.getElementById('hotspot-card');
+
+      // 1. Синхронизируем пилюли 1–5 над карточкой
+      document.querySelectorAll('.hotspot-pill').forEach(pill => {
+        pill.classList.remove('bg-orange-600', 'text-white', 'shadow');
+        pill.classList.add('bg-slate-100', 'text-slate-700');
+      });
+      const activePill = document.getElementById(`pill-${key}`);
+      if (activePill) {
+        activePill.classList.add('bg-orange-600', 'text-white', 'shadow');
+        activePill.classList.remove('bg-slate-100', 'text-slate-700');
+      }
+
+      // 2. Синхронизируем кнопки быстрого выбора под картой
+      document.querySelectorAll('.node-quick-btn').forEach(btn => {
+        const isMatch = btn.getAttribute('data-node-key') === key;
+        if (isMatch) {
+          btn.classList.add('bg-orange-600', 'border-orange-600', 'text-white', 'shadow-sm');
+          btn.classList.remove('bg-white', 'border-slate-200', 'text-slate-700', 'hover:border-blue-400');
+        } else {
+          btn.classList.remove('bg-orange-600', 'border-orange-600', 'text-white', 'shadow-sm');
+          btn.classList.add('bg-white', 'border-slate-200', 'text-slate-700', 'hover:border-blue-400');
+        }
+      });
+
+      // 3. Выделяем активный маркер на самой D3-карте
+      highlightActiveMapMarker(key);
+
+      if (animate && card) {
+        card.classList.remove('animate-fade-up');
+        void card.offsetWidth;
+        card.classList.add('animate-fade-up');
+      }
+
+      const showAncient = currentCardSubTab === 'both' || currentCardSubTab === 'ancient';
+      const showModern = currentCardSubTab === 'both' || currentCardSubTab === 'modern';
+
+      card.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full ${data.badgeColor} text-xs font-medium">
+            <span>Узел ${data.number}</span>
+            <span>•</span>
+            <span>${data.geoBadge}</span>
+          </div>
+          <span class="text-[11px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md border border-slate-200/80">
+            ${data.coordsLabel}
+          </span>
+        </div>
+
+        <h3 class="text-lg sm:text-xl font-medium text-slate-900 leading-snug mb-3">
+          ${data.title}
+        </h3>
+
+        <!-- Переключатель эпох внутри карточки -->
+        <div class="inline-flex bg-slate-100 p-1 rounded-xl gap-1 mb-3.5 text-xs">
+          <button onclick="setCardSubTab('both')" class="px-2.5 py-1 rounded-lg font-medium transition-all ${currentCardSubTab === 'both' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+            Обе эпохи
+          </button>
+          <button onclick="setCardSubTab('ancient')" class="px-2.5 py-1 rounded-lg font-medium transition-all ${currentCardSubTab === 'ancient' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+            IX–XI века
+          </button>
+          <button onclick="setCardSubTab('modern')" class="px-2.5 py-1 rounded-lg font-medium transition-all ${currentCardSubTab === 'modern' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+            XXI век
+          </button>
+        </div>
+
+        <div class="space-y-3">
+          ${showAncient ? `
+            <div class="bg-amber-50/80 border-l-4 border-amber-600 rounded-r-xl p-3.5">
+              <div class="text-xs uppercase tracking-wide text-amber-900 font-medium mb-1">
+                История (IX–XI вв.)
+              </div>
+              <p class="text-xs sm:text-sm text-slate-700 leading-relaxed font-normal">
+                ${data.ancientText}
+              </p>
+            </div>
+          ` : ''}
+
+          ${showModern ? `
+            <div class="bg-sky-50/80 border-l-4 border-sky-600 rounded-r-xl p-3.5">
+              <div class="text-xs uppercase tracking-wide text-sky-900 font-medium mb-1">
+                XXI век: роль сегодня
+              </div>
+              <p class="text-xs sm:text-sm text-slate-700 leading-relaxed font-normal">
+                ${data.modernText}
+              </p>
+            </div>
+          ` : ''}
+
+          <div class="bg-slate-100 rounded-xl p-3 text-xs text-slate-700 font-normal leading-relaxed">
+            ${data.keyFact}
+          </div>
+        </div>
+      `;
+    }
+
+    function nextHotspot() {
+      const idx = hotspotOrder.indexOf(currentHotspotKey);
+      const nextIdx = (idx + 1) % hotspotOrder.length;
+      selectHotspot(hotspotOrder[nextIdx]);
+    }
+
+    // =========================================================================
+    // 7. ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК НИЖНЕГО СТЕНДА
+    // =========================================================================
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        panel.classList.add('hidden');
+      });
+
+      const targetPanel = document.getElementById(`tab-content-${tabName}`);
+      if (targetPanel) {
+        targetPanel.classList.remove('hidden');
+      }
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('bg-white', 'text-[#163a66]', 'font-bold', 'border-t', 'border-x', 'border-slate-200', '-mb-px');
+        btn.classList.add('text-slate-600', 'font-semibold', 'hover:text-slate-900', 'hover:bg-white/60');
+      });
+
+      const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-white', 'text-[#163a66]', 'font-bold', 'border-t', 'border-x', 'border-slate-200', '-mb-px');
+        activeBtn.classList.remove('text-slate-600', 'font-semibold', 'hover:text-slate-900', 'hover:bg-white/60');
+      }
+    }
+
+    // =========================================================================
+    // 8. РЕНДЕР И ФИЛЬТРАЦИЯ «ДОСТОИНСТВА И НЕДОСТАТКИ» ПО СФЕРАМ
+    // =========================================================================
+    function renderProsCons(filter = 'all') {
+      const grid = document.getElementById('proscons-grid');
+      const filteredItems = filter === 'all'
+        ? prosConsData
+        : prosConsData.filter(item => item.id === filter);
+
+      grid.className = filteredItems.length === 1
+        ? 'grid grid-cols-1 gap-4'
+        : 'grid grid-cols-1 md:grid-cols-2 gap-4';
+
+      grid.innerHTML = filteredItems.map(item => `
+        <div class="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200/90 flex flex-col gap-3 animate-fade-up">
+          <div class="flex items-center gap-2.5 border-b border-slate-200 pb-2.5">
+            <span class="text-base text-slate-700" aria-hidden="true">${item.icon}</span>
+            <h4 class="font-medium text-slate-900 text-base">${item.category}</h4>
+          </div>
+
+          <div class="bg-emerald-50/80 border border-emerald-200/80 rounded-xl p-3.5">
+            <div class="text-xs uppercase tracking-wide text-emerald-800 font-medium mb-2">
+              Достоинства
+            </div>
+            <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700 list-disc pl-4 font-normal">
+              ${item.pros.map(p => `<li>${p}</li>`).join('')}
+            </ul>
+          </div>
+
+          <div class="bg-rose-50/80 border border-rose-200/80 rounded-xl p-3.5">
+            <div class="text-xs uppercase tracking-wide text-rose-800 font-medium mb-2">
+              Недостатки и риски
+            </div>
+            <ul class="space-y-1.5 text-xs sm:text-sm text-slate-700 list-disc pl-4 font-normal">
+              ${item.cons.map(c => `<li>${c}</li>`).join('')}
+            </ul>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function filterProsCons(filter) {
+      document.querySelectorAll('.pc-btn').forEach(btn => {
+        btn.classList.remove('bg-[#163a66]', 'text-white', 'font-bold', 'shadow-sm');
+        btn.classList.add('text-slate-700', 'font-semibold', 'hover:bg-white/70');
+      });
+
+      const activeBtn = document.getElementById(`pc-btn-${filter}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-[#163a66]', 'text-white', 'font-bold', 'shadow-sm');
+        activeBtn.classList.remove('text-slate-700', 'font-semibold', 'hover:bg-white/70');
+      }
+
+      renderProsCons(filter);
+    }
+
+    // =========================================================================
+    // 9. ЛОГИКА ИНТЕРАКТИВНОГО МИНИ-ТЕСТА
+    // =========================================================================
+    function renderQuiz() {
+      const container = document.getElementById('quiz-container');
+      container.innerHTML = quizQuestions.map((item, qIdx) => {
+        const chosen = userQuizAnswers[qIdx];
+        const isAnswered = chosen !== undefined;
+
+        return `
+          <div class="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200">
+            <div class="text-slate-900 text-sm sm:text-base mb-3 font-normal">${item.q}</div>
+            <div class="space-y-2">
+              ${item.options.map((opt, oIdx) => {
+                let btnStyle = 'bg-white border-slate-200 text-slate-700 hover:border-blue-400 font-normal';
+                if (isAnswered) {
+                  if (oIdx === item.correct) {
+                    btnStyle = 'bg-emerald-50 border-emerald-500 text-emerald-950 font-normal';
+                  } else if (oIdx === chosen) {
+                    btnStyle = 'bg-rose-50 border-rose-500 text-rose-950 font-normal';
+                  } else {
+                    btnStyle = 'bg-white border-slate-200 text-slate-400 font-normal';
+                  }
+                }
+
+                return `
+                  <button
+                    onclick="answerQuiz(${qIdx}, ${oIdx})"
+                    class="w-full text-left px-4 py-2.5 rounded-xl border text-xs sm:text-sm transition-all ${btnStyle}">
+                    ${opt}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${isAnswered ? `
+              <div class="mt-3 text-xs sm:text-sm p-3 rounded-xl font-normal ${chosen === item.correct ? 'bg-emerald-100/70 text-emerald-900' : 'bg-amber-100/70 text-amber-950'}">
+                ${item.explanation}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      updateQuizSummary();
+    }
+
+    function answerQuiz(qIdx, oIdx) {
+      userQuizAnswers[qIdx] = oIdx;
+      renderQuiz();
+    }
+
+    function updateQuizSummary() {
+      const summary = document.getElementById('quiz-summary');
+      const answeredCount = Object.keys(userQuizAnswers).length;
+      if (answeredCount === quizQuestions.length) {
+        let score = 0;
+        quizQuestions.forEach((q, idx) => {
+          if (userQuizAnswers[idx] === q.correct) score++;
+        });
+        summary.classList.remove('hidden');
+        summary.innerHTML = `Результат проверки: ${score} из ${quizQuestions.length}. ${
+          score === 3
+            ? 'Вы ответили на все вопросы верно.'
+            : 'Вы можете пересмотреть материалы во вкладках выше и попробовать ещё раз.'
+        }`;
+      } else {
+        summary.classList.add('hidden');
+      }
+    }
+
+    function resetQuiz() {
+      userQuizAnswers = {};
+      renderQuiz();
+    }
+
+    // Инициализация при загрузке страницы
+    window.addEventListener('DOMContentLoaded', () => {
+      initGeographicMap();
+      selectHotspot('belarus_hub');
+      renderProsCons('all');
+      renderQuiz();
+    });
+  </script>
+</body>
+</html>
